@@ -141,7 +141,7 @@ The source design specifies PostgreSQL and provides the complete DBML in Section
 3. **Resolved:** `payrolls.policy_id` is intentionally unique; policy must match driver and month, and draft payroll can be recalculated. See [business rules](docs/business-rules.md#cross-table-integrity-and-deletion) and [period lifecycle](docs/business-rules.md#six-step-period-lifecycle).
 4. `activity_sessions` currently has no uniqueness or interval-overlap constraint. Verify session rules.
 5. `driver_vehicles` has no unique key or interval-overlap constraint for vehicle/driver assignments. Verify assignment rules.
-6. **Resolved (OWNER-APPROVED: Q5):** `fare_amount` is entered on completion. See [business rules](docs/business-rules.md#table-rules-18-tables) and [owner decisions](docs/business-rules.md#owner-decisions).
+6. **Resolved (OWNER-APPROVED: Q5):** `fare_amount` is entered on completion. See [business rules](docs/business-rules.md#table-rules-23-tables) and [owner decisions](docs/business-rules.md#owner-decisions).
 7. **Resolved:** historical relationships use RESTRICT and profiles are soft-archived; archiving does not imply resignation. See [business rules](docs/business-rules.md#cross-table-integrity-and-deletion).
 8. Non-unique indexes, partitioning, concurrency/locking, and migration strategy are not described.
 

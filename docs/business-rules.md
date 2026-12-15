@@ -96,7 +96,7 @@ Search accepts a tree of AND, OR, and NOT nodes and conditions using `eq`, `ne`,
 
 ## Owner decisions
 
-Each accepted default below is a decided, owner-approved rule as of 2026-10-27.
+Q1–Q10 are decided, owner-approved rules as of 2026-10-27.
 
 - **OWNER-APPROVED: Q1 (2026-10-27):** DRIVER may move their own booking to IN_PROGRESS or COMPLETED; ADMIN may transition any booking.
 - **OWNER-APPROVED: Q2 (2026-10-27):** Cancellation is allowed from PENDING or ASSIGNED only.
@@ -109,7 +109,7 @@ Each accepted default below is a decided, owner-approved rule as of 2026-10-27.
 - **OWNER-APPROVED: Q9 (2026-10-27):** Redraw the BFD with three top-level branches: Management, Driver, Customer.
 - **OWNER-APPROVED: Q10 (2026-10-27):** Use CHECK values for `education_level` as listed in the report; keep `license_class` free-form.
 
-**No item in feedback §5 remains NEEDS-OWNER.** [Source: owner decision 2026-10-27; feedback §5.]
-
 - **Owner decisions (2026-12-15):** Use Orca delivery with Codex implementation and OpenCode review and merge; omit the truncated “Gói deal” item. Vehicle supplies are the stocked entity; receipts add stock and issues to a vehicle subtract it. [Source: owner decision 2026-12-15; dmp-api PR #38.]
 - **Owner decisions (2026-12-15):** Revenue, expenses, and driver ranking follow the definitions above. Excel import is placed in stock receipts, and PDF remains in payroll. Recorded stock documents are not edited or deleted; correction requires a new adjustment document. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+
+**No item in feedback §5 remains NEEDS-OWNER.** [Source: owner decision 2026-10-27; feedback §5.]
