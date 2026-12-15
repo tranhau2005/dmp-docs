@@ -1,5 +1,5 @@
 // Canonical schema for DriverManagementPlatform.
-// Source of truth. Mirror of kiro-system-architecture-handoff.md Section 14.
+// Source of truth. Stock tables reflect dmp-api migration 20261215_stock (PR #38).
 // Do NOT rename tables, columns, roles, or statuses. Propose changes via Alembic migration + comment.
 
 Project driver_management_approval {
@@ -216,6 +216,72 @@ Table payroll_adjustments {
   created_at timestamptz [not null]
 }
 
+Table supplies {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  name varchar(120) [not null]
+  unit varchar(20) [not null]
+  quantity_on_hand numeric(14,2) [not null, default: 0]
+  archived_at timestamptz
+
+  Checks {
+    `quantity_on_hand >= 0` [name: 'ck_supplies_quantity_nonnegative']
+  }
+}
+
+Table stock_receipts {
+  id bigint [pk, increment]
+  supplier_name varchar(120) [not null]
+  received_on date [not null]
+  note text
+  total_amount numeric(14,0) [not null]
+  created_by bigint [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  Checks {
+    `total_amount >= 0` [name: 'ck_stock_receipts_total_nonnegative']
+  }
+}
+
+Table stock_receipt_lines {
+  id bigint [pk, increment]
+  receipt_id bigint [not null]
+  supply_id bigint [not null]
+  quantity numeric(14,2) [not null]
+  unit_cost numeric(14,0) [not null]
+
+  Checks {
+    `quantity > 0` [name: 'ck_stock_receipt_lines_quantity_positive']
+    `unit_cost >= 0` [name: 'ck_stock_receipt_lines_cost_nonnegative']
+  }
+  Indexes {
+    (receipt_id, supply_id) [unique]
+  }
+}
+
+Table stock_issues {
+  id bigint [pk, increment]
+  vehicle_id bigint [not null]
+  issued_on date [not null]
+  note text
+  created_by bigint [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table stock_issue_lines {
+  id bigint [pk, increment]
+  issue_id bigint [not null]
+  supply_id bigint [not null]
+  quantity numeric(14,2) [not null]
+
+  Checks {
+    `quantity > 0` [name: 'ck_stock_issue_lines_quantity_positive']
+  }
+  Indexes {
+    (issue_id, supply_id) [unique]
+  }
+}
+
 Ref: accounts.driver_id - drivers.id
 Ref: accounts.customer_id - customers.id
 Ref: drivers.area_id > areas.id
@@ -245,3 +311,10 @@ Ref: payrolls.driver_id > drivers.id
 Ref: payrolls.policy_id > income_policies.id
 Ref: payroll_adjustments.payroll_id > payrolls.id
 Ref: payroll_adjustments.created_by > accounts.id
+Ref: stock_receipts.created_by > accounts.id [delete: restrict]
+Ref: stock_receipt_lines.receipt_id > stock_receipts.id [delete: restrict]
+Ref: stock_receipt_lines.supply_id > supplies.id [delete: restrict]
+Ref: stock_issues.vehicle_id > vehicles.id [delete: restrict]
+Ref: stock_issues.created_by > accounts.id [delete: restrict]
+Ref: stock_issue_lines.issue_id > stock_issues.id [delete: restrict]
+Ref: stock_issue_lines.supply_id > supplies.id [delete: restrict]

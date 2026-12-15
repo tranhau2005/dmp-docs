@@ -20,7 +20,14 @@
 
 The server checks the active account, role, and record scope for each operation. Drivers cannot change `driver_id` to access another driver's records; customers can only view their own bookings. No one may approve their own leave request. Driver-editable fields exclude driver code, employment status, and role. On account lock, revoke existing sessions or re-check authorization on the next request. Passwords are stored only as hashes; CCCD and salary data are returned only to authorized users. [Source: report, §2.4, “Ma trận quyền nghiệp vụ”; §3.6.4.]
 
-## Table rules (18 tables)
+The permission catalog grants these functions to ADMIN and MANAGER, but not DRIVER or CUSTOMER. Advanced booking search is also restricted to ADMIN and MANAGER. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+
+| Function | Permission code | ADMIN | MANAGER | DRIVER | CUSTOMER |
+|---|---|---|---|---|---|
+| Manage supplies and stock documents | `stock.manage` | Yes | Yes | No | No |
+| View financial and driver reports | `finance.view` | Yes | Yes | No | No |
+
+## Table rules (23 tables)
 
 1. **`accounts`** — DRIVER accounts require `driver_id`; CUSTOMER accounts require `customer_id`; ADMIN accounts link to neither. A CHECK ensures the account links only to the profile matching its role. Customers need a CUSTOMER account to create and track bookings; ADMIN may enter a booking for a customer. Account lock status is independent of employment status. At a future RESIGN effective time, reject login and refresh when RESIGNED is effective and run a daily job to close `driver_vehicles` assignments (OWNER-APPROVED: Q6). [Source: report, §3.3, table `accounts`; §3.6.3; OWNER-APPROVED: Q6.]
 2. **`areas`** — A driver's area reflects the current assignment. Historical area reporting is outside the design. [Source: report, §3.3, table `areas`.]
@@ -40,6 +47,11 @@ The server checks the active account, role, and record scope for each operation.
 16. **`payrolls`** — Unique per `(period_id, driver_id)` and `policy_id`; policy must match both driver and period month, and each policy attaches to at most one payroll. `trip_amount = completed_bookings × trip_rate`; counts and components are nonnegative; net follows the formula below. Do not finalize if `net_amount < 0`; resolve the data rather than clamp to zero. After finalization, payroll and source data affecting it cannot be changed. [Source: report, §3.3, table `payrolls`; §3.6.2–§3.7.3.]
 17. **`payroll_adjustments`** — `amount > 0`; type determines whether it adds or subtracts. Payroll component totals equal the sums of detail rows by type and are recalculated transactionally before finalization. Do not apply the details a second time when printing. [Source: report, §3.3, table `payroll_adjustments`; §3.7.2–§3.7.3.]
 18. **`driver_pii_audits`** — Profile reads and updates of driver PII are audited with actor, driver, action (READ or UPDATE), field names only, and UTC time. Only ADMIN may query the audit log. Retention and value masking are open owner decisions; the temporary assumption is to retain records indefinitely and store field names only, never values. [Source: owner decision 2026-11-22; dmp-api PR #35.]
+19. **`supplies`** — Vehicle supplies include parts and fuel. Supply codes are unique; stock on hand cannot be negative. Archive supplies instead of deleting them; archived supplies cannot be used in new stock documents. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+20. **`stock_receipts`** — A receipt and its lines increase stock in the same transaction. Recorded receipts are immutable; corrections require a new adjustment document, for which a separate workflow is needed. The receipt total is the sum of individually rounded line amounts. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+21. **`stock_receipt_lines`** — Each supply appears at most once per receipt; quantity must be positive and unit cost nonnegative. Calculate each line as quantity × unit cost, rounded to whole VND using ROUND_HALF_UP before summing the receipt total. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+22. **`stock_issues`** — An issue identifies one vehicle and decreases stock in the same transaction as its lines. Recorded issues are immutable; corrections require a new adjustment document, for which a separate workflow is needed. Reject an issue that would make stock negative with HTTP 409 `INSUFFICIENT_STOCK`, listing every insufficient line with its zero-based request index, supply, requested quantity, and available quantity in the common error envelope. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+23. **`stock_issue_lines`** — Each supply appears at most once per issue and quantity must be positive. [Source: owner decision 2026-12-15; dmp-api PR #38.]
 
 ### Cross-table integrity and deletion
 
@@ -72,9 +84,19 @@ Drivers can view/print finalized payroll only; ADMIN may view clearly labelled d
 - **Workforce composition:** Age uses completed years at the report date. Group education by code; count distinct drivers by license class (one driver may appear in multiple classes). Vehicle group uses assignment effective at cutoff and includes “unassigned”. Area uses current area. Tenure runs from start date to report cutoff or earlier resignation date. Workdays/hours come from closed activity sessions; trip counts from COMPLETED bookings by `completed_at` month; income from FINALIZED payroll, averaged over drivers with a payroll row. For active drivers use tenure bands `<1 year`, `1–<3 years`, and `≥3 years`. Current education, area, and contact fields do not reconstruct historical values. Aggregate one-to-many license/assignment data separately to avoid multiplying income. [Source: report, §3.8.2.]
 - **Payroll PDF:** Monthly output includes company name, period, driver code/name snapshot, workdays, hours, completed bookings, trip rate, base, adjustment details, net, and finalization time. Annual output has 12 month rows, payroll availability, and total of finalized months. Generate from finalized data; binary PDFs need not be stored in the database. [Source: report, §3.8.3.]
 
+### Finance and top drivers
+
+Revenue is the sum of `fare_amount` for COMPLETED bookings in the local month of `completed_at` in `Asia/Ho_Chi_Minh`. Expense is the sum of `net_amount` from FINALIZED payroll by payroll period month plus stock receipt `total_amount` by `received_on`; profit is revenue minus expense. Reports group by month, calendar quarter, or year. Annual grouping includes years with data up to the requested year. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+
+For each calendar quarter, rank up to ten drivers with COMPLETED bookings by trip count descending, then closed-session work hours descending, then `driver_code` ascending. Booking quarters use local `completed_at`; session quarters use `work_date`. The default year is the current year in `Asia/Ho_Chi_Minh`. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+
+## Advanced booking search
+
+Search accepts a tree of AND, OR, and NOT nodes and conditions using `eq`, `ne`, `gt`, `gte`, `lt`, and `lte` (`==`, `!=`, `>`, `>=`, `<`, `<=`). These comparisons apply to `fare_amount`, `requested_at`, `completed_at`, `driver_id`, and `customer_id`; `status` supports only `eq` and `ne`, while `pickup_address` and `dropoff_address` support `eq`, `ne`, and `contains`. Datetimes must include a timezone. The tree has a maximum depth of five and at most 20 conditions; invalid fields, operators, values, or trees return 422. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+
 ## Owner decisions
 
-Each accepted default below is a decided, owner-approved rule as of 2026-10-27.
+Q1–Q10 are decided, owner-approved rules as of 2026-10-27.
 
 - **OWNER-APPROVED: Q1 (2026-10-27):** DRIVER may move their own booking to IN_PROGRESS or COMPLETED; ADMIN may transition any booking.
 - **OWNER-APPROVED: Q2 (2026-10-27):** Cancellation is allowed from PENDING or ASSIGNED only.
@@ -86,5 +108,8 @@ Each accepted default below is a decided, owner-approved rule as of 2026-10-27.
 - **OWNER-APPROVED: Q8 (2026-10-27):** Customer phone stays unique across the full table, including archived customers.
 - **OWNER-APPROVED: Q9 (2026-10-27):** Redraw the BFD with three top-level branches: Management, Driver, Customer.
 - **OWNER-APPROVED: Q10 (2026-10-27):** Use CHECK values for `education_level` as listed in the report; keep `license_class` free-form.
+
+- **Owner decisions (2026-12-15):** Use Orca delivery with Codex implementation and OpenCode review and merge; omit the truncated “Gói deal” item. Vehicle supplies are the stocked entity; receipts add stock and issues to a vehicle subtract it. [Source: owner decision 2026-12-15; dmp-api PR #38.]
+- **Owner decisions (2026-12-15):** Revenue, expenses, and driver ranking follow the definitions above. Excel import is placed in stock receipts, and PDF remains in payroll. Recorded stock documents are not edited or deleted; correction requires a new adjustment document. [Source: owner decision 2026-12-15; dmp-api PR #38.]
 
 **No item in feedback §5 remains NEEDS-OWNER.** [Source: owner decision 2026-10-27; feedback §5.]
