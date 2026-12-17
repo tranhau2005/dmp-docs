@@ -112,7 +112,7 @@ Table bookings {
   requested_at timestamptz [not null]
   scheduled_at timestamptz
   completed_at timestamptz
-  fare_amount numeric(14,0)
+  fare_amount numeric(14,0) [not null]
   status varchar(20) [not null, note: 'PENDING, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED']
   cancelled_at timestamptz
 }

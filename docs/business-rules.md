@@ -1,6 +1,6 @@
 # Business rules
 
-> **Owner-approved source:** `bao-cao.tex` (revision 2026-10-27). Precedence: `bao-cao.tex` (business rules) = `schema.dbml` (structure) > `docs/agent-guide.md` (conventions) > `kiro-system-architecture-handoff.md` (history), per review feedback §0.1. This file copies rules only; citations point to the source sections/tables. No personal records are reproduced.
+> **Owner-approved source:** `bao-cao.tex` (revision 2026-10-27). Precedence: `bao-cao.tex` (business rules) = `schema.dbml` (structure) > `docs/agent-guide.md` (conventions) > `kiro-system-architecture-handoff.md` (history), per review feedback §0.1. Later owner decisions supersede conflicting earlier rules; citations identify the applicable source. No personal records are reproduced.
 
 ## Permission matrix
 
@@ -37,7 +37,7 @@ The permission catalog grants these functions to ADMIN and MANAGER, but not DRIV
 6. **`vehicles`** — A vehicle may be assigned to different drivers in separate time intervals. [Source: report, §3.3, table `vehicles`.]
 7. **`driver_vehicles`** — `valid_to > valid_from`; intervals cannot overlap for either a driver or a vehicle. [Source: report, §3.3, table `driver_vehicles`; §3.6.2.]
 8. **`customers`** — Do not delete a customer with bookings. Phone remains unique across the whole table, including archived records (OWNER-APPROVED: Q8). [Source: report, §3.3, table `customers`; OWNER-APPROVED: Q8.]
-9. **`bookings`** — PENDING has no `driver_id`; ASSIGNED, IN_PROGRESS, and COMPLETED require one. `completed_at` and `fare_amount` are present iff status is COMPLETED; `cancelled_at` is present iff CANCELLED. Flow: PENDING → ASSIGNED → IN_PROGRESS → COMPLETED; PENDING or ASSIGNED may transition to CANCELLED; COMPLETED and CANCELLED are final. Cancellation creates no payable trip. Each completed booking is counted once in the local month of `completed_at`. The server validates state transitions. `fare_amount` is entered on completion; forecast fare would require a new column (OWNER-APPROVED: Q5). DRIVER may transition their own booking to IN_PROGRESS/COMPLETED; ADMIN may transition any booking (OWNER-APPROVED: Q1). Cancellation is supported only from PENDING/ASSIGNED (OWNER-APPROVED: Q2). [Source: report, §3.3, table `bookings`; §3.7.2; OWNER-APPROVED: Q1, Q2, Q5.]
+9. **`bookings`** — PENDING has no `driver_id`; ASSIGNED, IN_PROGRESS, and COMPLETED require one. `completed_at` is present iff status is COMPLETED; `cancelled_at` is present iff CANCELLED. Every booking has a non-null `fare_amount` from creation: until a fare table exists, the server generates a random fare from 30,000 to 500,000 VND inclusive, in multiples of 1,000 VND. The client does not supply the fare at creation, and it remains fixed through status transitions; completion requires no fare entry. A legacy `fare_amount` sent with a transition is ignored. Flow: PENDING → ASSIGNED → IN_PROGRESS → COMPLETED; PENDING or ASSIGNED may transition to CANCELLED; COMPLETED and CANCELLED are final. Cancellation creates no payable trip. Each completed booking is counted once in the local month of `completed_at`. The server validates state transitions. DRIVER may transition their own booking to IN_PROGRESS/COMPLETED; ADMIN may transition any booking (OWNER-APPROVED: Q1). Cancellation is supported only from PENDING/ASSIGNED (OWNER-APPROVED: Q2). [Source: report, §3.3, table `bookings`; §3.7.2; OWNER-APPROVED: Q1, Q2; owner decision 2026-12-17.]
 10. **`leave_requests`** — PENDING has no decision fields; APPROVED/REJECTED require `decided_by` and `decided_at`. `end_date >= start_date`; RESIGN has no `end_date`. Do not approve overlapping leave periods. SUSPEND is applied directly by ADMIN (`source_request_id = NULL`); retain SUSPEND in `leave_requests` only for compatibility (OWNER-APPROVED: Q4). [Source: report, §3.3, table `leave_requests`; OWNER-APPROVED: Q4.]
 11. **`leave_actions`** — Keep the action log immutable. Write the action and request decision in one transaction. SUBMIT actor is the request owner. Only ADMIN may APPROVE/REJECT, once, while PENDING; reject requires a comment. The decision flow is PENDING → APPROVED or REJECTED. Lock the request row and verify role and pending status. Approval updates the request, action log, and employment intervals in one transaction. Future requests create only future intervals; a leave ending on day 12 is effective through 00:00 on day 13. RESIGN creates no return interval, closes open vehicle assignments, and disables the account at its effective time. Block approval if it conflicts with an approved future request. A conflicting activity session must be resolved before payroll; do not silently delete it or create an automatic deduction. Withdrawal or post-approval edits need a separate workflow. [Source: report, §3.3, table `leave_actions`; §3.6.3.]
 12. **`work_schedule`** — `planned_minutes` is 1–1440; `(driver_id, work_date)` is unique. No schedule means no expected activity under this model; absence of a session alone is not a violation. [Source: report, §3.3, table `work_schedule`.]
@@ -96,18 +96,20 @@ Search accepts a tree of AND, OR, and NOT nodes and conditions using `eq`, `ne`,
 
 ## Owner decisions
 
-Q1–Q10 are decided, owner-approved rules as of 2026-10-27.
+Q1–Q10 record owner-approved decisions from 2026-10-27; Q5 was superseded on 2026-12-17.
 
 - **OWNER-APPROVED: Q1 (2026-10-27):** DRIVER may move their own booking to IN_PROGRESS or COMPLETED; ADMIN may transition any booking.
 - **OWNER-APPROVED: Q2 (2026-10-27):** Cancellation is allowed from PENDING or ASSIGNED only.
 - **OWNER-APPROVED: Q3 (2026-10-27):** Drivers start/end sessions in the app; client generates `source_key` as a UUID idempotency key.
 - **OWNER-APPROVED: Q4 (2026-10-27):** ADMIN applies SUSPEND directly with `source_request_id = NULL`; keep SUSPEND request type for compatibility.
-- **OWNER-APPROVED: Q5 (2026-10-27):** Enter `fare_amount` on completion; add a separate column if forecast fare is later required.
+- **OWNER-APPROVED: Q5 (2026-10-27; superseded 2026-12-17):** Enter `fare_amount` on completion; add a separate column if forecast fare is later required.
 - **OWNER-APPROVED: Q6 (2026-10-27):** At effective resignation, reject login and refresh when RESIGNED is effective, and run a daily job to close `driver_vehicles` assignments.
 - **OWNER-APPROVED: Q7 (2026-10-27):** For now, state the original period in adjustment `description`; add a source-period column if trace reporting is later needed.
 - **OWNER-APPROVED: Q8 (2026-10-27):** Customer phone stays unique across the full table, including archived customers.
 - **OWNER-APPROVED: Q9 (2026-10-27):** Redraw the BFD with three top-level branches: Management, Driver, Customer.
 - **OWNER-APPROVED: Q10 (2026-10-27):** Use CHECK values for `education_level` as listed in the report; keep `license_class` free-form.
+
+- **Owner decision (2026-12-17; supersedes Q5):** Every booking has a fare at creation. Until a fare table exists, the server generates a random fare from 30,000 to 500,000 VND inclusive, in multiples of 1,000 VND; the client does not supply it. The fare remains fixed through status transitions and is not entered at completion. Revenue continues to include only COMPLETED bookings in the local month of `completed_at`.
 
 - **Owner decisions (2026-12-15):** Use Orca delivery with Codex implementation and OpenCode review and merge; omit the truncated “Gói deal” item. Vehicle supplies are the stocked entity; receipts add stock and issues to a vehicle subtract it. [Source: owner decision 2026-12-15; dmp-api PR #38.]
 - **Owner decisions (2026-12-15):** Revenue, expenses, and driver ranking follow the definitions above. Excel import is placed in stock receipts, and PDF remains in payroll. Recorded stock documents are not edited or deleted; correction requires a new adjustment document. [Source: owner decision 2026-12-15; dmp-api PR #38.]
